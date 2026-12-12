@@ -1,0 +1,4 @@
+code/laravel/
+code/.env
+.DS_Store
+*Zone.Identifier
