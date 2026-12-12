@@ -1,0 +1,51 @@
+# Adapted from Module 3 "4. Containerizing Laravel with Docker".
+# Changes: ./student-api -> ./laravel, healthchecks on php and nginx, library database.
+services:
+  # NGINX web server: the only service that publishes a port
+  nginx:
+    build: ./docker/nginx
+    ports:
+      - "8000:80"
+    volumes:
+      - ./laravel:/var/www/html
+    depends_on:
+      - php
+    networks:
+      - laravel-network
+
+  # PHP-FPM runs Laravel (php:8.4-fpm + Composer)
+  php:
+    build: ./docker/php
+    volumes:
+      - ./laravel:/var/www/html
+    depends_on:
+      mysql:
+        condition: service_healthy   # wait until MySQL answers, not just starts
+    networks:
+      - laravel-network
+
+  # MySQL 8.0 database (custom Dockerfile)
+  mysql:
+    build: ./docker/mysql
+    environment:
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
+      - MYSQL_DATABASE=${MYSQL_DATABASE}
+      - MYSQL_USER=${MYSQL_USER}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - laravel-network
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+networks:
+  laravel-network:
+    driver: bridge
+
+volumes:
+  mysql-data:

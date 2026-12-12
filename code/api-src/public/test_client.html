@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Library API Test Client</title>
+    <style>
+        body { font-family: sans-serif; max-width: 900px; margin: 20px auto; padding: 0 12px; }
+        input, select, textarea { margin: 2px; padding: 4px; }
+        textarea { width: 100%; height: 70px; font-family: monospace; }
+        pre { background: #eee; padding: 10px; min-height: 50px; border: 1px solid #ccc; overflow: auto; }
+        table { border-collapse: collapse; width: 100%; }
+        td, th { border: 1px solid #ccc; padding: 4px 8px; text-align: left; font-size: 14px; }
+        .pass { background: #d8f5d8; } .fail { background: #f9d6d6; }
+    </style>
+</head>
+<body>
+    <h1>Library API Test Client</h1>
+    <p>Open this page through nginx: <code>http://localhost:8000/test_client.html</code> (not <code>file://</code>).</p>
+
+    <h2>1. Login (POST /api/login)</h2>
+    <input type="text" id="email" value="librarian@library.test" size="26">
+    <input type="password" id="password" value="password123">
+    <button onclick="login()">Login / Get Token</button>
+    <p>Token: <span id="tokenDisplay">None</span></p>
+    <hr>
+
+    <h2>2. Manual request</h2>
+    <p>
+        <select id="method">
+            <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option>
+        </select>
+        /api<input type="text" id="path" value="/books" size="30">
+        Token:
+        <select id="tokenMode">
+            <option value="valid">valid (from login)</option>
+            <option value="missing">missing</option>
+            <option value="invalid">invalid</option>
+        </select>
+    </p>
+    <textarea id="body" placeholder='JSON body, e.g. {"title":"Dune","author":"Frank Herbert","quantity":2}'></textarea>
+    <p>
+        <button onclick="manualRequest()">Send</button>
+        Shortcuts:
+        <button onclick="preset('GET','/books')">GET /books</button>
+        <button onclick="preset('GET','/summary')">GET /summary</button>
+        <button onclick="preset('GET','/lookup?isbn=9780547928227')">GET /lookup</button>
+        <button onclick="preset('GET','/loans')">GET /loans</button>
+        <button onclick="preset('POST','/checkout/1')">POST /checkout/1</button>
+        <button onclick="preset('POST','/books/1/return')">POST /books/1/return</button>
+        <button onclick="preset('POST','/logout')">POST /logout</button>
+    </p>
+    <pre id="responseOutput"></pre>
+    <hr>
+
+    <h2>3. Automatic test suite</h2>
+    <p>Runs every endpoint. Each protected endpoint is tried with a missing, an invalid, and a valid token (same checks as <code>test_curl.sh</code>).</p>
+    <button onclick="runSuite()">Run all tests</button>
+    <p id="summary"></p>
+    <table id="results"><thead><tr><th>Result</th><th>Test</th><th>Status</th></tr></thead><tbody></tbody></table>
+
+    <script>
+        const API = window.location.origin + '/api';
+        let savedToken = '';
+
+        // One request. token: string, or '' for none. Always asks for JSON.
+        async function call(method, path, token, body) {
+            const headers = { 'Accept': 'application/json' };
+            if (token) headers['Authorization'] = 'Bearer ' + token;
+            const options = { method, headers };
+            if (body !== undefined && body !== null) {
+                headers['Content-Type'] = 'application/json';
+                options.body = typeof body === 'string' ? body : JSON.stringify(body);
+            }
+            const res = await fetch(API + path, options);
+            const text = await res.text();
+            let data; try { data = JSON.parse(text); } catch (e) { data = text; }
+            return { status: res.status, data };
+        }
+
+        function show(r) {
+            document.getElementById('responseOutput').textContent =
+                'HTTP ' + r.status + '\n' + (typeof r.data === 'string' ? r.data : JSON.stringify(r.data, null, 2));
+        }
+
+        async function login() {
+            const r = await call('POST', '/login', '', {
+                email: document.getElementById('email').value,
+                password: document.getElementById('password').value
+            });
+            if (r.data && r.data.token) {
+                savedToken = r.data.token;
+                document.getElementById('tokenDisplay').textContent = savedToken;
+            }
+            show(r);
+        }
+
+        function preset(method, path) {
+            document.getElementById('method').value = method;
+            document.getElementById('path').value = path;
+        }
+
+        async function manualRequest() {
+            const mode = document.getElementById('tokenMode').value;
+            const token = mode === 'valid' ? savedToken : mode === 'invalid' ? 'invalid-token-123' : '';
+            const raw = document.getElementById('body').value.trim();
+            show(await call(document.getElementById('method').value, document.getElementById('path').value, token, raw || undefined));
+        }
+
+        // ---------- automatic suite ----------
+        let pass = 0, fail = 0;
+        function record(label, expected, r) {
+            const ok = r.status === expected;
+            ok ? pass++ : fail++;
+            const row = document.createElement('tr');
+            row.className = ok ? 'pass' : 'fail';
+            row.innerHTML = '<td>' + (ok ? 'PASS' : 'FAIL') + '</td><td></td><td>' + r.status + (ok ? '' : ' (expected ' + expected + ')') + '</td>';
+            row.children[1].textContent = label;
+            document.querySelector('#results tbody').appendChild(row);
+        }
+        async function t(label, expected, method, path, token, body) {
+            record(label, expected, await call(method, path, token, body));
+        }
+        async function guarded(label, method, path, body) {
+            await t(label + ': missing token', 401, method, path, '', body);
+            await t(label + ': invalid token', 401, method, path, 'invalid-token-123', body);
+        }
+
+        async function runSuite() {
+            pass = 0; fail = 0;
+            document.querySelector('#results tbody').innerHTML = '';
+            document.getElementById('summary').textContent = 'Running...';
+
+            await t('login: wrong password', 401, 'POST', '/login', '', { email: 'librarian@library.test', password: 'wrong' });
+            await t('login: missing fields', 422, 'POST', '/login', '', {});
+            const lr = await call('POST', '/login', '', { email: document.getElementById('email').value, password: document.getElementById('password').value });
+            record('login: valid credentials', 200, lr);
+            if (!lr.data.token) { document.getElementById('summary').textContent = 'Login failed, stopping.'; return; }
+            const TOKEN = savedToken = lr.data.token;
+            document.getElementById('tokenDisplay').textContent = TOKEN;
+
+            await t('GET /books', 200, 'GET', '/books');
+            await t('GET /summary', 200, 'GET', '/summary');
+            await t('GET /lookup?isbn=9780547928227', 200, 'GET', '/lookup?isbn=9780547928227');
+            await t('GET /lookup without isbn', 422, 'GET', '/lookup');
+            await t('GET /lookup unknown isbn', 404, 'GET', '/lookup?isbn=0000000000');
+            await t('GET /books/999999', 404, 'GET', '/books/999999');
+
+            const nb = { title: 'Dune', author: 'Frank Herbert', isbn: 'TEST-' + Date.now(), quantity: 1 };
+            await guarded('POST /books', 'POST', '/books', nb);
+            const cr = await call('POST', '/books', TOKEN, nb);
+            record('POST /books: valid token', 201, cr);
+            const ID = cr.data && cr.data.data ? cr.data.data.id : null;
+            if (!ID) { document.getElementById('summary').textContent = 'Could not create a book, stopping.'; return; }
+            await t('POST /books: missing title', 422, 'POST', '/books', TOKEN, { author: 'X' });
+            await t('GET /books/{id}', 200, 'GET', '/books/' + ID);
+
+            const put = { title: 'Dune (Revised)', author: 'Frank Herbert', isbn: null, quantity: 1 };
+            await guarded('PUT /books/' + ID, 'PUT', '/books/' + ID, put);
+            await t('PUT: valid token', 200, 'PUT', '/books/' + ID, TOKEN, put);
+            await t('PUT: missing author', 422, 'PUT', '/books/' + ID, TOKEN, { title: 'X', quantity: 1 });
+
+            await guarded('PATCH /books/' + ID, 'PATCH', '/books/' + ID, { quantity: 1 });
+            await t('PATCH: valid token', 200, 'PATCH', '/books/' + ID, TOKEN, { quantity: 1 });
+            await t('PATCH: empty body', 422, 'PATCH', '/books/' + ID, TOKEN, {});
+
+            await guarded('GET /loans', 'GET', '/loans');
+            await t('GET /loans: valid token', 200, 'GET', '/loans', TOKEN);
+
+            await guarded('POST /checkout/' + ID, 'POST', '/checkout/' + ID);
+            await guarded('POST /books/' + ID + '/return', 'POST', '/books/' + ID + '/return');
+            await t('checkout: valid token (last copy)', 201, 'POST', '/checkout/' + ID, TOKEN, { borrower_name: 'Test Reader' });
+            await t('checkout: out of stock', 400, 'POST', '/checkout/' + ID, TOKEN);
+            await t('checkout: unknown book', 404, 'POST', '/checkout/999999', TOKEN);
+            await t('return: valid token', 200, 'POST', '/books/' + ID + '/return', TOKEN);
+            await t('return: no active loan', 400, 'POST', '/books/' + ID + '/return', TOKEN);
+
+            await guarded('DELETE /books/' + ID, 'DELETE', '/books/' + ID);
+            await t('DELETE: valid token', 200, 'DELETE', '/books/' + ID, TOKEN);
+            await t('GET deleted book', 404, 'GET', '/books/' + ID);
+
+            await guarded('GET /me', 'GET', '/me');
+            await t('GET /me: valid token', 200, 'GET', '/me', TOKEN);
+            await guarded('POST /logout', 'POST', '/logout');
+            await t('logout: valid token', 200, 'POST', '/logout', TOKEN);
+            await t('token revoked after logout', 401, 'GET', '/me', TOKEN);
+            savedToken = ''; document.getElementById('tokenDisplay').textContent = 'None (logged out)';
+
+            document.getElementById('summary').textContent = 'Result: ' + pass + ' passed, ' + fail + ' failed';
+        }
+    </script>
+</body>
+</html>
