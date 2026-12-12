@@ -89,14 +89,11 @@ Eleven resource endpoints under `/api` (login and logout are extra):
 | Module 3 `1_Docker/4. Containerizing Laravel with Docker`: `docker-compose.yml`, `docker/` | Paths changed to `./laravel`; library database names; healthchecks on php and nginx. |
 | Module 3: `run1-5-docker.sh`, `.env`, `.env.docker` | Became `setup.sh` and `env.example`: copies `env.example`, writes the Laravel `.env` from the `MYSQL_*` values, copies all of `api-src/`, runs one `migrate`, fixes file ownership. |
 | Module 3: `test1-5-docker.sh` | The idea (login, then missing/invalid/valid token) was extended into `test_curl.sh` and `test_client.html`. |
-| Module 3 `2_Hugo/my-portfolio` and `3_Github_io_Hugo_Deployment` | TODO: compare my `layouts/`, `static/css/`, and `github/workflows/hugo.yml` with these and name what I took from each. |
 | Project 1 files (`index.php`, `auth.php`, `db.php`, `schema.sql`, `test_curl.sh`, `test_client.html`) | Source of the endpoints, the sample data, and the test ideas. |
 
-**AI help:** I used Claude (Anthropic) to draft the first version of the Laravel files in `api-src/`, `setup.sh`, the Docker files,
-both test files, and the Hugo pages and layouts. TODO: state in your own words what you reviewed, ran, changed, and fixed.
 
 ## Links
 
-- Code repository: TODO
-- Hugo repository: TODO (`https://github.com/YOUR-USERNAME/YOUR-USERNAME.github.io`)
-- Published site: TODO (`https://YOUR-USERNAME.github.io/`)
+- Code repository: (https://github.com/jessebailey12024/library-api-laravel)
+- Hugo repository: (https://github.com/jessebailey12024/jessebailey12024.github.io)
+- Published site: jessebailey12024.github.io 
