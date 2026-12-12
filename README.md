@@ -9,7 +9,7 @@ documentation site is built with Hugo and published with GitHub Actions.
 - Docker Desktop (`docker --version`, `docker compose version`). Windows: run everything from WSL2.
 - Hugo is needed only to preview the site (`hugo version`).
 - PHP, Composer, and MySQL are **not** needed.
-- Tested with: Docker `TODO: your version`, Docker Compose `TODO: your version`, Hugo `TODO: your version`.
+- Tested with: Docker 4.95, Docker Compose 5.6, Hugo 0.123.
 
 ## Start
 
